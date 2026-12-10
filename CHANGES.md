@@ -11,6 +11,28 @@ Section 4(b) of the Apache License, Version 2.0.
 The upstream `LICENSE` file is retained unmodified in the repository root.
 Any copyright headers present in upstream source files are preserved.
 
+## 2026-12-10: Evaluation submission oversight and long text
+
+- Remove the per-question/answer import character cap; retain whole-file and identifier validation.
+- Add creator/admin-only, paginated submission status and read-only named-model rating detail endpoints using existing records, including historical submissions from inactive evaluators.
+- Keep draft scores out of management submission details and avoid changing evaluator review state during management reads.
+- Add full-text CSV ratings export and a clear CSV recommendation when text cannot fit in an Excel export cell.
+
+## 2026-12-05: Multi-metric model evaluation
+
+- Added creator-selected, task-fixed rubric snapshots with six available metrics and independent integer 1–5 scores per model/metric; retain the original scale and records for existing evaluations.
+- Allow active assigned contributors as well as reviewers to evaluate, and provide a paginated anonymous-safe assigned-evaluation list.
+- Validate positive whole-number imported question IDs; simplify CSV/Excel messages and aggregate/export each metric separately with its rating scale.
+- Added an incremental nullable rubric column; retained the two evaluation tables and existing membership structure.
+
+## 2026-12-04: Anonymous model evaluation
+
+- Added the `model-evaluation` task type, two evaluation tables, and a private task-local model-name/version map through an incremental migration preserving existing task-type IDs and data.
+- Added validated UTF-8 CSV/Excel preview and append-only import, stable model keys, immutable original responses, and duplicate-safe transactional imports.
+- Reused active reviewer memberships for independent question reviews; added anonymous shuffled answer tokens, editable drafts, stale-tab/version checks, integer 1–10 ratings, and final/idempotent submissions.
+- Restricted named-model summaries and detailed XLSX exports to the task creator or administrators; aggregate submitted reviews in the database and report rating counts and two-reviewer coverage.
+- Serialize task edits with imports before checking task-type/language immutability.
+
 ## 2026-11-19: Duplicate-safe image uploads
 
 - Added persisted upload identifiers scoped to the task and uploader, with a unique index and transaction-scoped locking to prevent duplicates during concurrent retries.

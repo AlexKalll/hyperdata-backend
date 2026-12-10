@@ -54,6 +54,7 @@ import { DataSetStatus } from 'src/utils/constants/DataSetStatus.constant';
 import { FacilitatorContributor } from '../entities/FacilitatorContributor.entity';
 import { TaskPaymentService } from 'src/project/service/TaskPayment.service';
 import { getTaskStatus, TaskStatus } from 'src/utils/MicroTask.util';
+import { createEvaluationRubric } from 'src/model_evaluation/evaluation-rubric';
 export interface ContributorTaskRto extends Task {
   done_count?: number;
   total_count?: number;
@@ -163,7 +164,26 @@ export class TaskService {
       );
     }
     const manager = queryRunner.manager;
-    const task = manager.create(Task, { ...taskData, created_by: created_by });
+    const { evaluation_metrics, ...details } = taskData;
+    if (evaluation_metrics && taskType.task_type !== 'model-evaluation')
+      throw new BadRequestException(
+        'Evaluation metrics apply only to model-evaluation tasks.',
+      );
+    const task = manager.create(Task, {
+      ...details,
+      created_by,
+      evaluation_rubric:
+        taskType.task_type === 'model-evaluation'
+          ? createEvaluationRubric(
+              evaluation_metrics ?? [
+                'correctness',
+                'clarity',
+                'language_quality',
+                'instruction_following',
+              ],
+            )
+          : null,
+    });
     await manager.save(Task, task);
     if (taskData.minimum_seconds && taskData.maximum_seconds) {
       if (taskData.minimum_seconds > taskData.maximum_seconds) {
@@ -396,10 +416,20 @@ export class TaskService {
     taskData: Partial<Task>,
     queryRunner?: QueryRunner,
   ): Promise<Task | null> {
-    const task = await this.findOne({
-      where: { id },
-      relations: { microTasks: true },
-    });
+    // Serialize task edits with evaluation imports before checking immutability.
+    if (queryRunner) {
+      await queryRunner.manager.findOne(Task, {
+        where: { id },
+        lock: { mode: 'pessimistic_write' },
+      });
+    }
+    const task = await this.findOne(
+      {
+        where: { id },
+        relations: { microTasks: true },
+      },
+      queryRunner,
+    );
     if (!task) throw new NotFoundException('Task Not Found !');
     if (
       (taskData.language_id && taskData.language_id !== task.language_id) ||
@@ -422,6 +452,20 @@ export class TaskService {
       throw new BadRequestException(
         'Cannot update task type after micro tasks are created',
       );
+    }
+    if (taskData.task_type_id && taskData.task_type_id !== task.task_type_id) {
+      const type = await this.taskTypeService.findOne({
+        where: { id: taskData.task_type_id },
+      });
+      taskData.evaluation_rubric =
+        type?.task_type === 'model-evaluation'
+          ? createEvaluationRubric([
+              'correctness',
+              'clarity',
+              'language_quality',
+              'instruction_following',
+            ])
+          : null;
     }
     if (queryRunner) {
       const manager = queryRunner.manager;
