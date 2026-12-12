@@ -113,6 +113,12 @@ class GenderDto {
   female: number;
 }
 export class CreateTaskDto {
+  @ApiPropertyOptional({ type: [String] })
+  @IsOptional()
+  @IsArray()
+  @IsString({ each: true })
+  evaluation_metrics?: string[];
+
   @ApiProperty()
   @IsString()
   @Length(1)

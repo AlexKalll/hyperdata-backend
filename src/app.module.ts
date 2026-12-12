@@ -26,8 +26,10 @@ import { BullModule } from '@nestjs/bullmq';
 import { BackgroundTaskModule } from './background_task/background_task.module';
 import * as Joi from 'joi';
 import configuration from './config/configuration';
+import { ModelEvaluationModule } from './model_evaluation/model-evaluation.module';
 @Module({
   imports: [
+    ModelEvaluationModule,
     ConfigModule.forRoot({
       isGlobal: true, //  Makes ConfigModule available in all modules,
       load: [configuration],

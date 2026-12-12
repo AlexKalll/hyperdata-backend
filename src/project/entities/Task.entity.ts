@@ -20,6 +20,7 @@ import { TaskRequirement } from './TaskRequirement.entity';
 import { InvitationLink } from './InvitationLink.entity';
 import { FacilitatorContributor } from './FacilitatorContributor.entity';
 import { ReviewerTasks } from 'src/task_distribution/enitities/ReviewerTasks.entity';
+import type { EvaluationRubric } from 'src/model_evaluation/evaluation-rubric';
 
 @Entity('task')
 export class Task {
@@ -28,6 +29,13 @@ export class Task {
 
   @Column()
   name: string;
+
+  // Explicitly selected only by the evaluation management service.
+  @Column({ type: 'jsonb', nullable: true, select: false })
+  evaluation_models: Record<string, string> | null;
+
+  @Column({ type: 'jsonb', nullable: true })
+  evaluation_rubric: EvaluationRubric | null;
 
   @Column({ type: 'text', nullable: true })
   description: string;
