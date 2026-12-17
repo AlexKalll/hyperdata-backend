@@ -1,10 +1,12 @@
 import {
   Injectable,
   Logger,
+  Optional,
   ServiceUnavailableException,
 } from '@nestjs/common';
-import { MailerService as MailService } from '@nestjs-modules/mailer';
 import { ConfigService } from '@nestjs/config';
+import { MailerService } from '@nestjs-modules/mailer';
+import axios from 'axios';
 import { EMAIL_BRAND_NAME, renderEmail } from './email.templates';
 
 export interface AssignmentEmailOptions {
@@ -15,18 +17,52 @@ export interface AssignmentEmailOptions {
   temporaryPassword?: string;
 }
 
+export interface EmailNotificationResult {
+  email_warning?: string;
+}
+
+export const EMAIL_NOTIFICATION_WARNING =
+  'The changes were saved, but the notification email could not be sent.';
+
 @Injectable()
 export class EmailService {
   private readonly logger = new Logger(EmailService.name);
   private readonly frontendUrl: string;
+  private readonly provider: 'resend' | 'smtp';
+  private readonly from: string;
+  private readonly replyTo?: string;
+  private readonly resendApiKey?: string;
 
   constructor(
-    private readonly mailerService: MailService,
     configService: ConfigService,
+    @Optional() private readonly mailerService?: MailerService,
   ) {
     this.frontendUrl = configService
       .getOrThrow<string>('FRONTEND_URL')
       .replace(/\/+$/, '');
+    this.provider = configService.get<'resend' | 'smtp'>(
+      'EMAIL_PROVIDER',
+      'resend',
+    );
+    this.replyTo =
+      configService.get<string>('EMAIL_REPLY_TO')?.trim() || undefined;
+
+    if (this.provider === 'resend') {
+      this.from = configService.getOrThrow<string>('EMAIL_FROM').trim();
+      this.resendApiKey = configService
+        .getOrThrow<string>('RESEND_API_KEY')
+        .trim();
+    } else if (this.provider === 'smtp') {
+      const emailUser = configService.getOrThrow<string>('EMAIL_USER').trim();
+      this.from =
+        configService.get<string>('EMAIL_FROM')?.trim() ||
+        `"${EMAIL_BRAND_NAME}" <${emailUser}>`;
+      if (!this.mailerService) {
+        throw new Error('SMTP requires the configured Nest MailerService');
+      }
+    } else {
+      throw new Error('EMAIL_PROVIDER must be resend or smtp');
+    }
   }
 
   async sendPasswordResetCode(to: string, code: string): Promise<void> {
@@ -138,22 +174,51 @@ export class EmailService {
   ): Promise<void> {
     const message = renderEmail(content);
     try {
-      await this.mailerService.sendMail({
-        to,
-        subject,
-        html: message.html,
-        text: message.text,
-      });
+      if (this.provider === 'smtp') {
+        await this.mailerService!.sendMail({
+          from: this.from,
+          to,
+          subject,
+          ...message,
+          ...(this.replyTo ? { replyTo: this.replyTo } : {}),
+        });
+      } else {
+        const { data } = await axios.post<{ id?: string }>(
+          'https://api.resend.com/emails',
+          {
+            from: this.from,
+            to: [to],
+            subject,
+            ...message,
+            ...(this.replyTo ? { reply_to: this.replyTo } : {}),
+          },
+          {
+            headers: {
+              Authorization: `Bearer ${this.resendApiKey}`,
+              'Content-Type': 'application/json',
+              'User-Agent': 'mahder-api',
+            },
+            timeout: 20000,
+            signal: AbortSignal.timeout(20000),
+            maxRedirects: 0,
+          },
+        );
+        if (typeof data?.id !== 'string' || !data.id) {
+          throw new Error('Email provider did not confirm acceptance');
+        }
+      }
     } catch (error) {
-      const smtpError = error as {
+      const deliveryError = error as {
         code?: string;
-        command?: string;
         responseCode?: number;
+        response?: { status?: number };
       } | null;
-      this.logger.error('SMTP delivery failed', {
-        code: smtpError?.code,
-        command: smtpError?.command,
-        responseCode: smtpError?.responseCode,
+      // Provider errors may contain credentials or message bodies. Log metadata only.
+      this.logger.error('Email send request failed', {
+        provider: this.provider,
+        code: deliveryError?.code,
+        statusCode:
+          deliveryError?.response?.status ?? deliveryError?.responseCode,
       });
       throw new ServiceUnavailableException(
         'Email delivery is temporarily unavailable. Please try again later or contact support.',

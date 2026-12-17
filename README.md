@@ -122,7 +122,7 @@ before starting the updated API.
 - Contact-us CRUD.
 - Blog CRUD.
 - SMS service integration.
-- Email service integration through Nodemailer/Gmail.
+- Resend HTTPS email delivery by default, with the Gmail SMTP transport selectable in the environment variable.
 - Notification retrieval for the current user.
 - New-notification count endpoint.
 - Firebase Admin SDK dependency for push-notification support.
@@ -193,7 +193,7 @@ before starting the updated API.
 - JWT and Passport
 - CASL/nest-casl dependencies for authorization workflows
 - MinIO/S3-compatible storage with AWS SDK clients
-- Nodemailer and Nest mailer
+- Resend HTTPS API and Nest mailer (optional Gmail SMTP)
 - Firebase Admin SDK
 - Santim Pay integration
 - Swagger/OpenAPI
@@ -240,6 +240,8 @@ before starting the updated API.
 4. Configure `.env` using `.env.example` as the variable reference. The example is set up for Docker Compose, so container-to-container URLs use service names such as `postgres`, `redis`, `rabbitmq`, and `minio`. Replace every placeholder secret with a unique local value; do not reuse production credentials.
 
    If you run the API directly on your host with `npm run start:dev`, configure its database, Redis, RabbitMQ, and MinIO URLs to point to services reachable from the host. The Compose file does not publish PostgreSQL, Redis, or RabbitMQ ports to the host.
+
+   Email defaults to `EMAIL_PROVIDER=resend`: set `RESEND_API_KEY` and `EMAIL_FROM` using an address on your verified Resend sending domain. For the existing Gmail transport, set `EMAIL_PROVIDER=smtp`, `EMAIL_USER` and `EMAIL_PASS` (Gmail app password); leave `EMAIL_FROM` empty to use the Gmail account's branded sender. `EMAIL_REPLY_TO` is optional and should be a monitored mailbox. Only the selected provider's credentials are required. Keep these settings backend-only and recreate/restart the backend after changing its environment. Sending is immediate, without an email queue or database migration.
 
 5. Run migrations and seeds.
 
@@ -471,6 +473,7 @@ Never enable demo seeding against a production database.
 ### SMS, Email, or Notification Issues
 
 - Confirm provider credentials and sender settings.
+- For Resend, confirm the sending domain is verified and the backend can reach `https://api.resend.com` over HTTPS. An accepted API request is not an inbox-delivery receipt; check Resend's delivery events for the outcome.
 - Check provider rate limits.
 - Check RabbitMQ configuration for notification publishing.
 - Check logs for failed delivery attempts.

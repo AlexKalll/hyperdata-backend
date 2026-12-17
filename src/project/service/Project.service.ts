@@ -17,7 +17,11 @@ import { RoleService } from 'src/auth/service/Role.service';
 import { Role as RoleEnum } from 'src/auth/decorators/roles.enum';
 import { User } from 'src/auth/entities/User.entity';
 import { Role } from 'src/auth/entities/Role.entity';
-import { EmailService } from 'src/email/email.service';
+import {
+  EmailService,
+  EMAIL_NOTIFICATION_WARNING,
+  EmailNotificationResult,
+} from 'src/email/email.service';
 import type { AssignmentEmailOptions } from 'src/email/email.service';
 import { paginate, PaginatedResult } from 'src/utils/paginate.util';
 import { TaskService } from './Task.service';
@@ -45,17 +49,15 @@ export class ProjectService {
   private async sendAssignmentEmailSafely(
     to: string,
     options: AssignmentEmailOptions,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await this.emailService.sendAssignmentEmail(to, options);
+      return true;
     } catch (error) {
       // A newly generated credential must reach its owner before the
       // surrounding transaction can commit the account and assignment.
       if (options.temporaryPassword) throw error;
-      console.error(
-        `Failed to send assignment email to ${to}:`,
-        error instanceof Error ? error.message : error,
-      );
+      return false;
     }
   }
 
@@ -97,13 +99,16 @@ export class ProjectService {
     projectData: Partial<Project>,
     queryRunner: QueryRunner,
     manager_email?: string,
-  ): Promise<Project> {
+  ): Promise<Project & EmailNotificationResult> {
     const project = await this.create(projectData, queryRunner);
     if (manager_email) {
-      await this.assignProjectManager(
+      const assignedProject = await this.assignProjectManager(
         { email: manager_email, project_id: project.id },
         queryRunner,
       );
+      if (assignedProject?.email_warning) {
+        return { ...project, email_warning: assignedProject.email_warning };
+      }
     }
     return project;
   }
@@ -247,7 +252,7 @@ export class ProjectService {
   async assignProjectManager(
     projectManager: AssignProjectManagerDto,
     queryRunner: QueryRunner,
-  ): Promise<Project | null> {
+  ): Promise<(Project & EmailNotificationResult) | null> {
     let user: User | null = await this.userService.findOne({
       where: { email: projectManager.email },
     });
@@ -286,7 +291,7 @@ export class ProjectService {
       queryRunner,
     );
     if (managerChanged) {
-      await this.sendAssignmentEmailSafely(user.email, {
+      const emailSent = await this.sendAssignmentEmailSafely(user.email, {
         recipientName: [user.first_name, user.middle_name, user.last_name]
           .filter(Boolean)
           .join(' '),
@@ -295,6 +300,9 @@ export class ProjectService {
         resourceName: project.name,
         temporaryPassword,
       });
+      if (!emailSent && updatedProject) {
+        return { ...updatedProject, email_warning: EMAIL_NOTIFICATION_WARNING };
+      }
     }
     return updatedProject;
   }
