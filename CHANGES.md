@@ -11,6 +11,13 @@ Section 4(b) of the Apache License, Version 2.0.
 The upstream `LICENSE` file is retained unmodified in the repository root.
 Any copyright headers present in upstream source files are preserved.
 
+## 2026-12-17: Configurable application email delivery
+
+- Default application email to Resend's HTTPS API; retain the existing `@nestjs-modules/mailer` Gmail SMTP transport through `EMAIL_PROVIDER=smtp`, loading SMTP and validating its credentials only when selected.
+- Reuse the existing HTML/plain-text templates, with configurable sender/reply-to addresses, bounded network timeouts and safe provider-error messages.
+- Preserve managed-account failure/rollback behavior and expose notification warnings when an existing account's assignment/update succeeds but its email fails.
+- Keep current database records and schema; update email transport checks and environment examples.
+
 ## 2026-12-10: Evaluation submission oversight and long text
 
 - Remove the per-question/answer import character cap; retain whole-file and identifier validation.

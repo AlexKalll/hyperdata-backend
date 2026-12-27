@@ -33,7 +33,11 @@ import { UserService } from 'src/auth/service/User.service';
 import { Role } from 'src/auth/entities/Role.entity';
 import { RoleService } from 'src/auth/service/Role.service';
 import { Role as RoleEnum } from 'src/auth/decorators/roles.enum';
-import { EmailService } from 'src/email/email.service';
+import {
+  EmailService,
+  EMAIL_NOTIFICATION_WARNING,
+  EmailNotificationResult,
+} from 'src/email/email.service';
 import type { AssignmentEmailOptions } from 'src/email/email.service';
 import { randomBytes } from 'crypto';
 import { paginate, PaginatedResult } from 'src/utils/paginate.util';
@@ -98,17 +102,15 @@ export class TaskService {
   private async sendAssignmentEmailSafely(
     to: string,
     options: AssignmentEmailOptions,
-  ): Promise<void> {
+  ): Promise<boolean> {
     try {
       await this.emailService.sendAssignmentEmail(to, options);
+      return true;
     } catch (error) {
       // A newly generated credential must reach its owner before the
       // surrounding transaction can commit the account and assignment.
       if (options.temporaryPassword) throw error;
-      console.error(
-        `Failed to send assignment email to ${to}:`,
-        error instanceof Error ? error.message : error,
-      );
+      return false;
     }
   }
 
@@ -580,7 +582,7 @@ export class TaskService {
   async assignFacilitator(
     userTask: { email: string; task_id: string },
     queryRunner: QueryRunner,
-  ): Promise<UserTask> {
+  ): Promise<UserTask & EmailNotificationResult> {
     let user: User | null = await this.userService.findOne({
       where: { email: userTask.email },
     });
@@ -626,7 +628,7 @@ export class TaskService {
       },
       queryRunner,
     );
-    await this.sendAssignmentEmailSafely(user.email, {
+    const emailSent = await this.sendAssignmentEmailSafely(user.email, {
       recipientName: [user.first_name, user.middle_name, user.last_name]
         .filter(Boolean)
         .join(' '),
@@ -635,6 +637,9 @@ export class TaskService {
       resourceName: task.name,
       temporaryPassword,
     });
+    if (!emailSent) {
+      return { ...assignedUserTask, email_warning: EMAIL_NOTIFICATION_WARNING };
+    }
     return assignedUserTask;
   }
   /**
@@ -651,7 +656,7 @@ export class TaskService {
   async assignReviewer(
     userTask: { email: string; task_id: string },
     queryRunner: QueryRunner,
-  ): Promise<UserTask> {
+  ): Promise<UserTask & EmailNotificationResult> {
     let user: User | null = await this.userService.findOne({
       where: { email: userTask.email },
     });
@@ -695,7 +700,7 @@ export class TaskService {
       },
       queryRunner,
     );
-    await this.sendAssignmentEmailSafely(user.email, {
+    const emailSent = await this.sendAssignmentEmailSafely(user.email, {
       recipientName: [user.first_name, user.middle_name, user.last_name]
         .filter(Boolean)
         .join(' '),
@@ -704,6 +709,9 @@ export class TaskService {
       resourceName: task.name,
       temporaryPassword,
     });
+    if (!emailSent) {
+      return { ...assignedUserTask, email_warning: EMAIL_NOTIFICATION_WARNING };
+    }
     return assignedUserTask;
   }
   /**
@@ -1047,7 +1055,7 @@ export class TaskService {
   async flagUserTask(
     userTask: Partial<UserTask>,
     queryRunner?: QueryRunner,
-  ): Promise<UserTask | null> {
+  ): Promise<(UserTask & EmailNotificationResult) | null> {
     const userTaskBefore: UserTask | null = await this.userTaskService.findOne({
       where: { task_id: userTask.task_id, user_id: userTask.user_id },
       relations: { task: true, user: true },
@@ -1077,11 +1085,13 @@ export class TaskService {
           .join(' '),
         userTaskBefore.task.name,
       );
-    } catch (error) {
-      console.error(
-        `Failed to send task flag email to ${userTaskBefore.user.email}:`,
-        error instanceof Error ? error.message : error,
-      );
+    } catch {
+      if (flaggedUserTask) {
+        return {
+          ...flaggedUserTask,
+          email_warning: EMAIL_NOTIFICATION_WARNING,
+        };
+      }
     }
 
     return flaggedUserTask;

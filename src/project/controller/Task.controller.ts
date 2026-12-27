@@ -162,7 +162,7 @@ export class TaskController {
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
-      await Promise.all(
+      const assignments = await Promise.all(
         taskData.emails.map(async (email) => {
           return this.taskService.assignFacilitator(
             { email, task_id: id },
@@ -171,6 +171,13 @@ export class TaskController {
         }),
       );
       await queryRunner.commitTransaction();
+      const emailWarning = assignments.find((item) => item.email_warning);
+      if (emailWarning) {
+        return {
+          message: 'Facilitators assigned successfully',
+          email_warning: emailWarning.email_warning,
+        };
+      }
       return 'Facilitators assigned successfully';
     } catch (error) {
       await queryRunner.rollbackTransaction();
@@ -196,7 +203,7 @@ export class TaskController {
     await queryRunner.connect();
     await queryRunner.startTransaction();
     try {
-      await Promise.all(
+      const assignments = await Promise.all(
         assignData.emails.map(async (email) => {
           return this.taskService.assignReviewer(
             { email, task_id: id },
@@ -206,6 +213,13 @@ export class TaskController {
       );
 
       await queryRunner.commitTransaction();
+      const emailWarning = assignments.find((item) => item.email_warning);
+      if (emailWarning) {
+        return {
+          message: 'Reviewers assigned successfully',
+          email_warning: emailWarning.email_warning,
+        };
+      }
       return 'Reviewers assigned successfully';
     } catch (error) {
       await queryRunner.rollbackTransaction();
